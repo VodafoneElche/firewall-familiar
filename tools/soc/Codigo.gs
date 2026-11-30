@@ -16,6 +16,7 @@
 const CARPETA_ID = '1ro7ba1WGnyEWDXMrOq40Z9rllmwPE_5q';      // carpeta "INFORMES FIREWALL"
 const CORREO_AVISOS = 'vodafone.grupomovil.elche@gmail.com';  // a quién llegan los avisos urgentes
 const MINUTOS_SILENCIO = 45;     // sin señal durante este tiempo (y sin despedirse) = aviso
+const MINUTOS_ACTUALIZANDO = 60; // "Actualizándose" durante más tiempo = aviso (la actualización no terminó bien)
 const MAX_CORREOS_HORA = 10;     // por PC, para no llenar el correo si algo se vuelve loco
 // =========================================
 
@@ -140,6 +141,16 @@ function comprobarSilencio() {
   try {
     const ahora = new Date().getTime();
     todos().forEach(([equipo, st]) => {
+      if (st.estado === 'actualizacion' && ahora - st.visto >= MINUTOS_ACTUALIZANDO * 60000) {
+        guardar(equipo, Object.assign(st, { estado: 'silencio', cambio: ahora }));
+        actividad(equipo, 'SIN SEÑAL: se quedó actualizándose desde ' + fecha(st.visto) + '.');
+        correo(equipo, '⚠ ' + equipo + ' no ha vuelto después de actualizarse',
+          'El PC "' + equipo + '" empezó a actualizar Firewall Familiar el ' + fecha(st.visto) + ' y desde entonces no se comunica.\n\n' +
+          'Puede que lo apagaran justo al actualizar (entonces volverá solo al encenderlo) o que la actualización no terminara bien.\n' +
+          'Si sigue así, abre Firewall Familiar en ese PC y mira qué versión pone.\n' +
+          'Te avisaré cuando vuelva a dar señales.');
+        return;
+      }
       if (st.estado !== 'activo' || ahora - st.visto < MINUTOS_SILENCIO * 60000) return;
       guardar(equipo, Object.assign(st, { estado: 'silencio', cambio: ahora }));
       actividad(equipo, 'SIN SEÑAL desde ' + fecha(st.visto) + ' sin haberse despedido.');

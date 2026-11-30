@@ -283,7 +283,7 @@ public static class StartupItems
         void Try(Action a) { try { a(); } catch { } }
         Try(() => RunKeys(list, users));
         Try(() => StartupFolders(list, users));
-        Try(() => Tasks(list));
+        Try(() => Tasks(list, users));
         Try(() => Services(list));
         Try(() => ContextMenu(list));
         Try(() => Hijacks(list));
@@ -423,7 +423,7 @@ public static class StartupItems
     }
 
     // ---------------------------------------------------------------- Tareas programadas
-    private static void Tasks(List<StartupItem> list)
+    private static void Tasks(List<StartupItem> list, List<(string Sid, string Name, string Profile, bool Loaded)> users)
     {
         string root = System.IO.Path.Combine(Sys32, "Tasks");
         if (!Directory.Exists(root)) return;
@@ -443,7 +443,12 @@ public static class StartupItems
                 string taskPath = file[root.Length..];
                 string full = command.Contains(' ') && !command.StartsWith('"') ? $"\"{command}\"" : command;
                 if (args.Length > 0) full += " " + args;
-                var (exe, script) = ExeFromCommand(full);
+                // Las tareas de un usuario (p. ej. las de OneDrive) usan %LOCALAPPDATA%: hay que mirar en
+                // la carpeta de ESE usuario, no en la del sistema (si no, salían como "resto" sin serlo)
+                string userId = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "UserId")?.Value.Trim() ?? "";
+                var owner = users.FirstOrDefault(u => u.Sid.Equals(userId, StringComparison.OrdinalIgnoreCase) ||
+                    (userId.Length > 0 && u.Name.Equals(userId.Split('\\').Last(), StringComparison.OrdinalIgnoreCase)));
+                var (exe, script) = ExeFromCommand(owner.Profile is { Length: > 0 } profile ? ForUser(full, profile) : full);
                 list.Add(new StartupItem
                 {
                     Kind = "Tarea programada", Name = taskPath.TrimStart('\\'), Where = "Programador de tareas" + (author.Length > 0 && !author.StartsWith('$') ? $" (autor: {author})" : ""),
@@ -453,6 +458,15 @@ public static class StartupItems
             catch { }
         }
     }
+
+    /// <summary>Cambia las variables de la carpeta del usuario por las de ese usuario concreto.</summary>
+    private static string ForUser(string cmd, string profile) =>
+        Regex.Replace(cmd, @"%(LOCALAPPDATA|APPDATA|USERPROFILE)%", m => m.Groups[1].Value.ToUpperInvariant() switch
+        {
+            "LOCALAPPDATA" => System.IO.Path.Combine(profile, "AppData", "Local"),
+            "APPDATA" => System.IO.Path.Combine(profile, "AppData", "Roaming"),
+            _ => profile
+        }, RegexOptions.IgnoreCase);
 
     // ---------------------------------------------------------------- Servicios
     private static void Services(List<StartupItem> list)

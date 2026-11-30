@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
@@ -39,7 +40,7 @@ public sealed record SignatureInfo(SignatureStatus Status, string Signer, string
     /// <summary>Explicación para la ficha de detalles.</summary>
     public string Long => Status switch
     {
-        SignatureStatus.Valida when Signer == Signature.HomeSigner || Signer.StartsWith("Firewall Familiar") =>
+        SignatureStatus.Valida when Signature.IsHomeSigner(Signer) || Signer.StartsWith("Firewall Familiar") =>
             $"{Signer}: programa hecho para la familia. No lleva firma de pago, pero Firewall Familiar lo reconoce y no es un riesgo.",
         SignatureStatus.Valida => $"Firma digital válida de {(Signer.Length > 0 ? Signer : "un fabricante reconocido")}{Detail}. El archivo no ha sido modificado.",
         SignatureStatus.SinFirma => "Sin firma digital. No se sabe quién lo ha hecho; muchos programas pequeños o caseros no la llevan, pero los virus tampoco.",
@@ -94,34 +95,56 @@ public static class Signature
                System.IO.Path.GetFileName(path).StartsWith("FirewallFamiliar-Instalar", StringComparison.OrdinalIgnoreCase);
     }
 
-    public const string HomeSigner = "PDF Familiar (de casa)";
+    /// <summary>Firma que se pone a los programas hechos en casa: "Lienzo Casero (de casa)".</summary>
+    public static string HomeSignerFor(string product) => product + " (de casa)";
+
+    public static bool IsHomeSigner(string signer) => signer.EndsWith(" (de casa)", StringComparison.Ordinal);
 
     /// <summary>
-    /// PDF Familiar (PDF Casero), el editor de PDF hecho para la familia: no lleva firma de pago,
-    /// así que se reconoce por el nombre del archivo y por los datos que lleva dentro (fabricante
-    /// "PDF Familiar"). Vale para el programa, su instalador y el archivo temporal del instalador.
+    /// Programas hechos para la familia, sin firma de pago. Se reconocen por el nombre del archivo
+    /// Y por los datos que llevan dentro (nombre del producto o fabricante). Vale para el programa,
+    /// su instalador y los archivos temporales que crea el instalador.
     /// </summary>
-    public static bool IsHomeProgram(string path)
+    private static readonly (string Product, string[] Programs, string[] Installers)[] HomePrograms =
     {
-        if (string.IsNullOrEmpty(path)) return false;
+        ("PDF Familiar", new[] { "PDFCasero.exe" }, new[] { "PDFCasero-Instalador" }),
+        ("Lienzo Casero", new[] { "LienzoCasero.exe" }, new[] { "LienzoCasero-" }),
+        ("Comprobador IMEI", new[] { "ComprobadorIMEI.exe" }, new[] { "ComprobadorIMEI-Setup" }),
+        ("Graficos familia", new[] { "Graficos familia.exe", "Uninstall Graficos familia.exe", "old-uninstaller.exe" },
+            new[] { "Graficos-familia-Setup", "Graficos familia Setup" }),
+    };
+
+    /// <summary>Nombre del programa de casa que es ese archivo, o null.</summary>
+    public static string? HomeProduct(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return null;
         string name = Path.GetFileName(path);
-        bool program = name.Equals("PDFCasero.exe", StringComparison.OrdinalIgnoreCase);
-        bool installer = name.StartsWith("PDFCasero-Instalador", StringComparison.OrdinalIgnoreCase);
-        if (!program && !installer) return false;
-        // El instalador (Inno Setup) se copia a sí mismo a Temp\is-XXXX.tmp\<nombre>.tmp para funcionar
-        if (installer && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+        foreach (var (product, programs, installers) in HomePrograms)
         {
-            string dir = Path.GetFileName(Path.GetDirectoryName(path) ?? "");
-            return dir.StartsWith("is-", StringComparison.OrdinalIgnoreCase) && dir.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+            bool program = programs.Any(p => name.Equals(p, StringComparison.OrdinalIgnoreCase));
+            bool installer = installers.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+            if (!program && !installer) continue;
+            // El instalador de PDF Casero (Inno Setup) se copia a Temp\is-XXXX.tmp\<nombre>.tmp para funcionar
+            if (installer && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+            {
+                string dir = Path.GetFileName(Path.GetDirectoryName(path) ?? "");
+                if (dir.StartsWith("is-", StringComparison.OrdinalIgnoreCase) && dir.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                    return product;
+                continue;
+            }
+            try
+            {
+                var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
+                if (string.Equals(v.CompanyName?.Trim(), product, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(v.ProductName?.Trim(), product, StringComparison.OrdinalIgnoreCase))
+                    return product;
+            }
+            catch { }
         }
-        try
-        {
-            var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(path);
-            return string.Equals(v.CompanyName?.Trim(), "PDF Familiar", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(v.ProductName?.Trim(), "PDF Familiar", StringComparison.OrdinalIgnoreCase);
-        }
-        catch { return false; }
+        return null;
     }
+
+    public static bool IsHomeProgram(string path) => HomeProduct(path) != null;
 
     /// <summary>Comprobación inmediata (para las fichas de detalles).</summary>
     public static SignatureInfo CheckNow(string path)
@@ -186,8 +209,8 @@ public static class Signature
             return new SignatureInfo(SignatureStatus.Valida, pkg, " (paquete de la Microsoft Store)");
 
         // 4) Programas hechos en casa (sin firma de pago), que no son un riesgo
-        if (IsHomeProgram(path))
-            return new SignatureInfo(SignatureStatus.Valida, HomeSigner, " (programa hecho en casa, sin firma de pago)");
+        if (HomeProduct(path) is { } home)
+            return new SignatureInfo(SignatureStatus.Valida, HomeSignerFor(home), " (programa hecho en casa, sin firma de pago)");
         return new SignatureInfo(SignatureStatus.SinFirma, "", "");
     }
 

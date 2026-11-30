@@ -72,6 +72,17 @@ public partial class MainWindow
         PipeMessage? m;
         while ((m = await ch.ReadAsync()) != null)
         {
+            if (m.T == "soc-enviar")
+            {
+                // El servicio no llega al buzón del SOC y, con la ventana abierta, no hay icono: lo manda la ventana
+                var req = m;
+                _ = Task.Run(async () =>
+                {
+                    string? error = await SocClient.PostAsync(req.Path, req.Text, req.RemotePort > 0 ? req.RemotePort : 60);
+                    await ch.SendAsync(new PipeMessage { T = "soc-resultado", Id = req.Id, Ok = error == null, Error = error ?? "" });
+                });
+                continue;
+            }
             if (m.T != "aviso" || !m.Warning || m.Title.StartsWith("Contraseña")) continue;
             var msg = m;
             _ = Dispatcher.BeginInvoke(() =>

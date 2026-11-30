@@ -341,6 +341,8 @@ public partial class MainWindow
 
     private void OnBlocked(BlockedConnection c)
     {
+        // Lo que este PC se manda a sí mismo (su propia IP o 127.0.0.1) no es un intento de entrada
+        if (c.Inbound && c.RemoteAddress != null && LocalPeers.IsThisPc(c.RemoteAddress)) return;
         if (c.Inbound) _blockedInThisSecond++; else _blockedOutThisSecond++;
         _blockedTotal++;
         LogTrafficBlock(c);

@@ -54,10 +54,18 @@ public partial class MainWindow : Window
         return true;
     }
 
+    /// <summary>
+    /// Fabricantes cuyos procesos en segundo plano son normales y no merecen aviso de "proceso oculto":
+    /// Windows, Intel, los actualizadores de Google (Chrome) y el antivirus Trend Micro, que arrancan
+    /// solos varias veces por hora. Los programas de casa y el propio firewall tampoco.
+    /// </summary>
     private static bool IsTrustedVendor(SignatureInfo sig) =>
         sig.Status == SignatureStatus.Valida &&
         (sig.Signer.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) ||
-         sig.Signer.StartsWith("Intel", StringComparison.OrdinalIgnoreCase));
+         sig.Signer.StartsWith("Intel", StringComparison.OrdinalIgnoreCase) ||
+         sig.Signer.StartsWith("Google LLC", StringComparison.OrdinalIgnoreCase) ||
+         sig.Signer.StartsWith("Trend Micro", StringComparison.OrdinalIgnoreCase) ||
+         Signature.IsHomeSigner(sig.Signer) || sig.Signer.StartsWith("Firewall Familiar"));
 
     public MainWindow()
     {

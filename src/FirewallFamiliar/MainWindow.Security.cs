@@ -61,7 +61,7 @@ public partial class MainWindow
         var sig = row.Signature;
         if (sig.Status == SignatureStatus.Pendiente) return; // se decidirá cuando termine la comprobación
         // Programas de casa (PDF Familiar) y el propio firewall: no son un riesgo aunque funcionen desde Descargas o Temp
-        if (sig.Status == SignatureStatus.Valida && (sig.Signer == Signature.HomeSigner || Signature.IsOwn(row.Path))) { row.Suspicious = ""; return; }
+        if (sig.Status == SignatureStatus.Valida && (Signature.IsHomeSigner(sig.Signer) || Signature.IsOwn(row.Path))) { row.Suspicious = ""; return; }
 
         var reasons = new List<string>();
         if (sig.Status == SignatureStatus.NoValida) reasons.Add("su firma digital NO es válida (" + sig.Detail + ")");
@@ -91,6 +91,7 @@ public partial class MainWindow
     /// <summary>Alguien de fuera ha intentado entrar y otro filtro (Firewall de Windows) lo ha parado.</summary>
     private void OnInboundAttempt(BlockedConnection c)
     {
+        if (c.RemoteAddress != null && LocalPeers.IsThisPc(c.RemoteAddress)) return;
         _attemptsThisSecond++;
         _attemptsTotal++;
         _blockedInThisSecond++;
@@ -104,6 +105,16 @@ public partial class MainWindow
         if (c.RemoteAddress == null || c.LocalPort == 0) return;
         int ports = _scan.Add(c.RemoteAddress, c.RemotePort, c.LocalPort, DateTime.Now);
         if (ports == 0) return;
+        // Otro ordenador de la familia revisando la red con su Firewall Familiar: no es un ataque
+        if (IpInfo.Special(c.RemoteAddress) != null && LocalPeers.FamilyPc(c.RemoteAddress) is { } family)
+        {
+            Log(new ConsoleEvent
+            {
+                Text = $"{family} ({c.RemoteAddress}) ha revisado los aparatos de la red ({ports} puertos): es su Firewall Familiar, no un ataque.",
+                RemoteAddress = c.RemoteAddress, RemotePort = c.RemotePort, Protocol = c.Protocol, Inbound = true, Outcome = "Bloqueado"
+            });
+            return;
+        }
 
         _scansThisSecond++;
         _scansTotal++;

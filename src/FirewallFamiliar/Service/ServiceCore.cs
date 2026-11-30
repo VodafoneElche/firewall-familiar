@@ -120,9 +120,18 @@ internal sealed class ServiceCore
     /// </summary>
     private async Task<string?> RelayToTrayAsync(string url, string json, int timeoutSeconds)
     {
-        Client? tray;
-        lock (_clients) tray = _clients.Where(c => c.IsTray && c != _gui).OrderBy(c => c.Session == ActiveConsoleSession() ? 0 : 1).FirstOrDefault();
-        if (tray == null) return "No hay ningún icono conectado.";
+        Client? tray, gui;
+        lock (_gate) gui = _gui;
+        lock (_clients) tray = _clients.Where(c => c.IsTray && c != gui).OrderBy(c => c.Session == ActiveConsoleSession() ? 0 : 1).FirstOrDefault();
+        // Con la ventana completa abierta no hay icono: entonces lo manda la ventana
+        // (antes no lo mandaba nadie y el portátil de Elena pasó una semana sin avisar al SOC)
+        tray ??= gui;
+        if (tray == null)
+        {
+            // Nadie que lo mande: se vuelve a poner el icono por si se quedó cerrado tras una actualización
+            SafeRun(() => SessionLauncher.LaunchInAllSessions(_exe, msg => Log(msg)));
+            return "No hay ningún icono ni ventana conectados.";
+        }
         int id = Interlocked.Increment(ref _relayId);
         var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         _relayWaits[id] = tcs;
@@ -440,6 +449,8 @@ internal sealed class ServiceCore
 
     private void OnBlocked(BlockedConnection c)
     {
+        // Lo que este PC se manda a sí mismo (su propia IP o 127.0.0.1) no es un intento de entrada
+        if (c.Inbound && c.RemoteAddress != null && LocalPeers.IsThisPc(c.RemoteAddress)) return;
         LogTrafficBlock(c);
         if (c.Reason == WfpFirewall.SpyFilterName && c.RemoteAddress != null)
         {
@@ -606,6 +617,7 @@ internal sealed class ServiceCore
     private void OnInboundAttempt(BlockedConnection c)
     {
         lock (_gate) if (_firewall == null) return;
+        if (c.RemoteAddress != null && LocalPeers.IsThisPc(c.RemoteAddress)) return;
         LogTrafficBlock(c);
         CheckScan(c);
     }
@@ -624,6 +636,12 @@ internal sealed class ServiceCore
         }
         string sample = string.Join(", ", list.Take(12)) + (list.Count > 12 ? "..." : "");
         string where = IpInfo.Special(c.RemoteAddress) != null ? " (de tu red de casa)" : "";
+        // Otro ordenador de la familia revisando la red con su Firewall Familiar: no es un ataque
+        if (where.Length > 0 && LocalPeers.FamilyPc(c.RemoteAddress) is { } family)
+        {
+            Log($"{family} ({c.RemoteAddress}) ha revisado los aparatos de la red ({ports} puertos): es su Firewall Familiar, no un ataque.", "Bloqueado", c);
+            return;
+        }
         Log($"⚠ POSIBLE ATAQUE: {c.RemoteAddress}{where} ha probado {ports} puertos distintos en menos de un minuto ({sample}). Bloqueado.",
             "Escaneo", c);
     }

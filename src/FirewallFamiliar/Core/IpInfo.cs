@@ -54,8 +54,21 @@ public static class IpInfo
     {
         var special = Special(ip);
         if (special != null) return Task.FromResult(new IpOwner(special, "", "", ""));
-        return Cache.GetOrAdd(ip.ToString(), _ => QueryAsync(ip));
+        string key = ip.ToString();
+        // Si hace poco que falló, no se vuelve a preguntar todavía (antes se repetía sin parar:
+        // un día sin conexión con el servicio hizo unas 33.000 consultas)
+        if (Failed.TryGetValue(key, out var failed) && DateTime.UtcNow < failed.Until) return Task.FromResult(failed.Owner);
+        if (DateTime.UtcNow < _offlineUntil) return Task.FromResult(Offline);
+        return Cache.GetOrAdd(key, _ => QueryAsync(ip));
     }
+
+    /// <summary>Tras un fallo, esa dirección no se vuelve a consultar durante este tiempo.</summary>
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(30);
+    /// <summary>Si el servicio de consulta no contesta, se deja de preguntar por nada durante este tiempo.</summary>
+    private static readonly TimeSpan OfflinePause = TimeSpan.FromMinutes(10);
+    private static readonly ConcurrentDictionary<string, (DateTime Until, IpOwner Owner)> Failed = new();
+    private static DateTime _offlineUntil = DateTime.MinValue;
+    private static readonly IpOwner Offline = new("", "", "", "No se pudo consultar el dueño (sin conexión con el servicio de consulta; se reintentará más tarde)");
 
     // El servicio público limita las consultas: como mucho 2 a la vez y un poco separadas
     private static readonly System.Threading.SemaphoreSlim Gate = new(2, 2);
@@ -107,10 +120,17 @@ public static class IpInfo
         }
         catch (Exception ex)
         {
-            Cache.TryRemove(ip.ToString(), out _); // reintentar la próxima vez
+            bool offline = ex is HttpRequestException or TaskCanceledException && !ex.Message.Contains("429");
             string why = ex.Message.Contains("429") ? "demasiadas consultas seguidas, prueba dentro de un rato"
-                : ex is HttpRequestException or TaskCanceledException ? "sin conexión con el servicio de consulta" : ex.Message;
-            return new IpOwner("", "", "", "No se pudo consultar el dueño (" + why + ")");
+                : offline ? "sin conexión con el servicio de consulta" : ex.Message;
+            var owner = new IpOwner("", "", "", "No se pudo consultar el dueño (" + why + ")");
+            // Se olvida el fallo, pero no se repite la consulta hasta dentro de un rato
+            Failed[ip.ToString()] = (DateTime.UtcNow + RetryAfter, owner);
+            if (Failed.Count > 5000)
+                foreach (var k in Failed.Where(kv => kv.Value.Until < DateTime.UtcNow).Select(kv => kv.Key).ToList()) Failed.TryRemove(k, out _);
+            if (offline) _offlineUntil = DateTime.UtcNow + OfflinePause;
+            Cache.TryRemove(ip.ToString(), out _);
+            return owner;
         }
     }
 
