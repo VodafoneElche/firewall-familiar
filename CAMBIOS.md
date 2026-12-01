@@ -1,4 +1,8 @@
-Novedades de esta versión (0.14.8):
+Novedades de esta versión (0.14.9):
+
+- El escaneo de red encuentra los aparatos del Wi-Fi que están "dormidos" (lo notó Jose: en casa y en la oficina faltaban móviles y portátiles). Los móviles con la pantalla apagada solo escuchan cada poco tiempo, y una sola pregunta no les llegaba. Ahora, como hacen los escáneres de red, primero se les llama a todos (ping y una pregunta a toda la red por mDNS y UPnP, que es lo que usan los móviles, Chromecast e impresoras), y luego se pregunta otras dos veces a los que aún no han contestado. El escaneo tarda unos segundos más.
+
+De la 0.14.8:
 
 - SOC familiar: con la ventana completa abierta, los avisos, latidos e informes también llegan. En algún PC el servicio no puede conectar solo con el buzón y los mandaba a través del icono del reloj; con la ventana abierta no hay icono y no los mandaba nadie (el portátil de Elena pasó así del 16 al 23/11). Ahora los manda la ventana. Y si no hay ni icono ni ventana, el servicio vuelve a abrir el icono.
 - Buzón del SOC (Codigo.gs): si un PC se queda "Actualizándose" más de una hora, llega un correo. Hay que copiar el código nuevo en el buzón (ver tools/soc).
