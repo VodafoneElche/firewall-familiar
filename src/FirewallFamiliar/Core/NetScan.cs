@@ -337,14 +337,23 @@ public static class NetScan
         EnoughThreads();
         if (localIp.Length == 0) localIp = RouterCheck.CurrentLocal().LocalIp;
         uint src = IPAddress.TryParse(localIp, out var lip) ? BitConverter.ToUInt32(lip.GetAddressBytes(), 0) : 0;
-        var found = new ConcurrentBag<(string, string)>();
+        var found = new ConcurrentDictionary<string, string>();
         if (!IPAddress.TryParse(gateway, out var gw)) return new();
         byte[] b = gw.GetAddressBytes();
-        try
-        {
-            Parallel.For(1, 255, new ParallelOptions { MaxDegreeOfParallelism = 254, CancellationToken = cancel }, i =>
+        var all = Enumerable.Range(1, 254).Select(i => new IPAddress(new[] { b[0], b[1], b[2], (byte)i }).ToString()).ToList();
+
+        // Los móviles y portátiles por Wi-Fi duermen: el router les guarda lo que les llega y se lo da
+        // cuando se despiertan (cada décima de segundo o cada pocos segundos). Por eso, como hacen los
+        // escáneres de red: primero se les "llama" a todos (ping + pregunta a toda la red por mDNS),
+        // y luego se pregunta por ARP varias veces a los que aún no han contestado.
+        var heard = new ConcurrentDictionary<string, byte>();
+        var discover = Task.Run(() => { foreach (var ip in MulticastDiscover(localIp, b, cancel)) heard[ip] = 0; });
+        Wake(all, cancel);
+
+        void Ask(IEnumerable<string> ips) =>
+            Parallel.ForEach(ips, new ParallelOptions { MaxDegreeOfParallelism = 254, CancellationToken = cancel }, ipText =>
             {
-                var ip = new IPAddress(new[] { b[0], b[1], b[2], (byte)i });
+                var ip = IPAddress.Parse(ipText);
                 byte[] mac = new byte[6];
                 int len = 6;
                 try
@@ -353,17 +362,93 @@ public static class NetScan
                 }
                 catch { return; }
                 if (mac.All(x => x == 0) || (mac[0] & 1) == 1) return;
-                found.Add((ip.ToString(), string.Join("-", mac.Select(x => x.ToString("X2")))));
+                found[ipText] = string.Join("-", mac.Select(x => x.ToString("X2")));
             });
+        try
+        {
+            Ask(all);
+            for (int round = 0; round < 2 && !cancel.IsCancellationRequested; round++)
+            {
+                cancel.WaitHandle.WaitOne(1200);
+                var missing = all.Where(ip => !found.ContainsKey(ip)).ToList();
+                Wake(missing, cancel);
+                Ask(missing);
+            }
+            try { discover.Wait(4000, cancel); } catch { }
+            // Los que contestaron a mDNS/UPnP pero se volvieron a dormir antes del ARP
+            var late = heard.Keys.Where(ip => !found.ContainsKey(ip) && all.Contains(ip)).ToList();
+            if (late.Count > 0) { Wake(late, cancel); cancel.WaitHandle.WaitOne(500); Ask(late); }
         }
         catch (OperationCanceledException) { }
-        return found.OrderBy(x => IpOrder(x.Item1)).ToList();
+        return found.Select(x => (x.Key, x.Value)).OrderBy(x => IpOrder(x.Key)).ToList();
+    }
+
+    /// <summary>Ping a todos a la vez sin esperar respuesta: sirve para despertar los aparatos Wi-Fi dormidos.</summary>
+    private static void Wake(List<string> ips, CancellationToken cancel)
+    {
+        var pings = new List<Task>();
+        foreach (var ip in ips)
+        {
+            if (cancel.IsCancellationRequested) break;
+            var p = new Ping();
+            pings.Add(p.SendPingAsync(ip, 900).ContinueWith(_ => p.Dispose()));
+        }
+        try { Task.WaitAll(pings.ToArray(), 1200, cancel); } catch { }
+    }
+
+    /// <summary>
+    /// Pregunta a toda la red por mDNS (lo que usan los móviles, Chromecast, impresoras, Mac...) y por UPnP:
+    /// devuelve las direcciones que contestan. Las respuestas llegan directas a este PC.
+    /// </summary>
+    private static List<string> MulticastDiscover(string localIp, byte[] net, CancellationToken cancel)
+    {
+        var ips = new HashSet<string>();
+        if (!IPAddress.TryParse(localIp, out var me)) return new();
+        try
+        {
+            using var udp = new UdpClient(new IPEndPoint(me, 0));
+            udp.Client.ReceiveTimeout = 400;
+            var mdns = new IPEndPoint(IPAddress.Parse("224.0.0.251"), 5353);
+            var ssdp = new IPEndPoint(IPAddress.Parse("239.255.255.250"), 1900);
+            byte[] search = Encoding.ASCII.GetBytes("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n");
+            string[] names = { "_services._dns-sd._udp.local", "_apple-mobdev2._tcp.local", "_companion-link._tcp.local",
+                               "_googlecast._tcp.local", "_airplay._tcp.local", "_spotify-connect._tcp.local", "_device-info._tcp.local",
+                               "_adb-tls-connect._tcp.local", "_ipp._tcp.local", "_smb._tcp.local", "_workstation._tcp.local" };
+            var end = DateTime.UtcNow.AddSeconds(3.5);
+            int sent = 0;
+            while (DateTime.UtcNow < end && !cancel.IsCancellationRequested)
+            {
+                // Se pregunta 3 veces (al principio, al segundo y a los dos segundos)
+                if (sent < 3 && DateTime.UtcNow > end.AddSeconds(-3.5 + sent))
+                {
+                    foreach (var n in names)
+                    {
+                        var q = DnsQuery((ushort)(sent + 1), n, 12);
+                        q[^2] = 0x80; // pide respuesta directa (QU)
+                        try { udp.Send(q, q.Length, mdns); } catch { }
+                    }
+                    try { udp.Send(search, search.Length, ssdp); } catch { }
+                    sent++;
+                }
+                try
+                {
+                    var from = new IPEndPoint(IPAddress.Any, 0);
+                    udp.Receive(ref from);
+                    var a = from.Address.GetAddressBytes();
+                    if (a.Length == 4 && a[0] == net[0] && a[1] == net[1] && a[2] == net[2] && !from.Address.Equals(me))
+                        ips.Add(from.Address.ToString());
+                }
+                catch (SocketException) { }
+            }
+        }
+        catch { }
+        return ips.ToList();
     }
 
     // ------------------------------------------------------------------ escaneo completo (ventana)
     public static List<ScanDevice> Run(RouterReport r, IProgress<string>? progress, CancellationToken cancel)
     {
-        progress?.Report("Buscando aparatos en las 254 direcciones de casa...");
+        progress?.Report("Buscando aparatos en las 254 direcciones (despertando a los del Wi-Fi, unos 10 segundos)...");
         var arp = Sweep(r.Gateway, r.LocalIp, cancel);
         var devices = new List<ScanDevice>();
         foreach (var (ip, mac) in arp)
