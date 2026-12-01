@@ -181,13 +181,21 @@ public static class AnalysisReport
             e.LocalPort >= 1024 && (ScanDetector.LooksLikeReply(e.RemotePort, e.LocalPort) || contacted.Contains(e.Remote!));
         var allInbound = traffic.Where(e => e.Inbound && e.Outcome == "Bloqueado" && e.Remote != null).ToList();
         var replies = allInbound.Where(IsLateReply).ToList();
-        var inbound = allInbound.Where(e => !IsLateReply(e))
+        // Pings de los aparatos de casa: los otros Firewall Familiar comprueban cada pocos minutos quién
+        // está encendido (vigilancia de la red). No son intentos de entrar.
+        bool IsHomePing(LogEntry e) => e.Protocol.StartsWith("ICMP", StringComparison.OrdinalIgnoreCase) &&
+            IPAddress.TryParse(e.Remote, out var a) && IpInfo.Special(a) != null && !IPAddress.IsLoopback(a);
+        var pings = allInbound.Where(e => !IsLateReply(e) && IsHomePing(e)).ToList();
+        var inbound = allInbound.Where(e => !IsLateReply(e) && !IsHomePing(e))
             .GroupBy(e => e.Remote!).OrderByDescending(g => g.Count()).Take(100).ToList();
         sb.AppendLine($"## 5. Intentos de entrada bloqueados, por origen ({inbound.Count})");
         sb.AppendLine();
         if (replies.Count > 0)
             sb.AppendLine($"- Aparte, {replies.Count} respuestas tardías de {replies.Select(e => e.Remote).Distinct().Count()} servidores con los que este PC ya hablaba " +
                           "(webs, DNS, VPN...). Se bloquean porque llegan cuando la conexión ya se había cerrado; no son ataques y no se listan.");
+        if (pings.Count > 0)
+            sb.AppendLine($"- Aparte, {pings.Count} pings de {pings.Select(e => e.Remote).Distinct().Count()} aparatos de casa " +
+                          "(los otros ordenadores con Firewall Familiar comprueban quién está encendido). No son ataques y no se listan.");
         if (inbound.Count == 0) sb.AppendLine("Ningún otro intento registrado.");
         else
         {

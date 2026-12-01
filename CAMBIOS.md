@@ -1,4 +1,14 @@
-Novedades de esta versión (0.14.7):
+Novedades de esta versión (0.14.8):
+
+- SOC familiar: con la ventana completa abierta, los avisos, latidos e informes también llegan. En algún PC el servicio no puede conectar solo con el buzón y los mandaba a través del icono del reloj; con la ventana abierta no hay icono y no los mandaba nadie (el portátil de Elena pasó así del 16 al 23/11). Ahora los manda la ventana. Y si no hay ni icono ni ventana, el servicio vuelve a abrir el icono.
+- Buzón del SOC (Codigo.gs): si un PC se queda "Actualizándose" más de una hora, llega un correo. Hay que copiar el código nuevo en el buzón (ver tools/soc).
+- Consultas de "a quién pertenece esta dirección": si fallan, no se repiten hasta pasados 30 minutos, y si el servicio de consulta no contesta se para 10 minutos. Antes se repetían sin parar (unas 33.000 conexiones en un día en el portátil de Elena).
+- Ya no sale "POSIBLE ATAQUE" cuando otro ordenador de la familia revisa la red con su Firewall Familiar (se reconocen por la MAC). Lo que el PC se manda a sí mismo (su propia dirección o 127.0.0.1) ya no cuenta como intento de entrada, y en el informe los pings de los aparatos de casa van aparte.
+- Menos avisos de "proceso oculto": los actualizadores firmados de Google (Chrome) y de Trend Micro ya no avisan cada vez que arrancan.
+- Graficos familia, Lienzo Casero y Comprobador IMEI se reconocen como programas de casa, igual que PDF Casero: ni ellos, ni sus instaladores, ni sus actualizaciones salen como sospechosos.
+- Arreglado: las tareas de OneDrive salían como "resto" en Limpieza porque se buscaban en la carpeta del sistema y no en la del usuario.
+
+De la 0.14.7:
 
 - Los ordenadores de casa se reconocen solos por su MAC (lo pidió Jose): Sobremesa de Daniel, Portátil de Jose, PC de Alejandro y Portátil de Elena. Salen con su nombre y su dibujo, en verde como "de casa", y ya no dan aviso de aparato nuevo. Este mismo PC tampoco, con ninguna de sus tarjetas (cable o Wi-Fi). Los móviles no se pueden reconocer así porque cambian de MAC.
 
