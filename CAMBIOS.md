@@ -1,6 +1,7 @@
 Novedades de esta versión (0.14.11):
 
 - Los aparatos que han dicho su nombre al conectarse (como "OPPO-Find-X5") salen en verde, como conocidos (lo pidió Jose). En su ficha pone "Conocido: al conectarse dijo que se llama ...". Los que no dicen nada siguen en gris.
+- Botón "📶 Hacer ping" en la ficha de cada aparato (lo pidió Jose): le manda 4 pings en ese momento y dice si contesta, cuánto tarda cada uno (ms), el TTL y la media.
 
 De la 0.14.10:
 

@@ -200,6 +200,7 @@ public partial class RouterWindow : Window
 
     private void ShowCard(ScanDevice? d)
     {
+        if (!ReferenceEquals(DeviceCard.DataContext, d)) PingResult.Visibility = Visibility.Collapsed;
         DeviceCard.DataContext = null; // así se vuelve a leer todo aunque sea el mismo aparato
         DeviceCard.DataContext = d;
         DeviceCard.Visibility = d != null ? Visibility.Visible : Visibility.Collapsed;
@@ -377,6 +378,43 @@ public partial class RouterWindow : Window
         d.Label = dlg.DeviceName.Trim();
         d.Home = dlg.IsHome;
         ShowDevices();
+    }
+
+    /// <summary>Ping a mano al aparato de la ficha: 4 intentos, con lo que tarda y el TTL de cada uno.</summary>
+    private async void OnPingDevice(object sender, RoutedEventArgs e)
+    {
+        if (DeviceCard.DataContext is not ScanDevice d) return;
+        BtnPing.IsEnabled = false;
+        PingResult.Visibility = Visibility.Visible;
+        PingResult.Text = $"Haciendo ping a {d.Ip}...";
+        var lines = new List<string>();
+        var times = new List<long>();
+        try
+        {
+            using var p = new System.Net.NetworkInformation.Ping();
+            for (int i = 1; i <= 4; i++)
+            {
+                try
+                {
+                    var r = await p.SendPingAsync(d.Ip, 2000);
+                    if (r.Status == System.Net.NetworkInformation.IPStatus.Success)
+                    {
+                        times.Add(r.RoundtripTime);
+                        lines.Add($"{i}: contesta en {r.RoundtripTime} ms (TTL {r.Options?.Ttl})");
+                    }
+                    else lines.Add($"{i}: no contesta ({(r.Status == System.Net.NetworkInformation.IPStatus.TimedOut ? "tiempo agotado" : r.Status.ToString())})");
+                }
+                catch (Exception ex) { lines.Add($"{i}: error ({ex.GetBaseException().Message})"); }
+                PingResult.Text = $"Ping a {d.Ip}:\n" + string.Join("\n", lines);
+                if (i < 4) await Task.Delay(500);
+            }
+            string summary = times.Count == 0
+                ? "No ha contestado a ninguno. Puede estar apagado, dormido (móviles con la pantalla apagada) o tener el ping bloqueado (muchos PCs con cortafuegos)."
+                : $"Ha contestado {times.Count} de 4. Media {times.Average():0} ms, máximo {times.Max()} ms." +
+                  (times.Average() > 100 ? " Tarda bastante: lejos del router o Wi-Fi con interferencias." : "");
+            PingResult.Text = $"Ping a {d.Ip}:\n" + string.Join("\n", lines) + "\n" + summary;
+        }
+        finally { BtnPing.IsEnabled = true; }
     }
 
     private void OnForgetDevice(object sender, RoutedEventArgs e)
