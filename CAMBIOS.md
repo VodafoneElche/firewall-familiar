@@ -1,4 +1,9 @@
-Novedades de esta versión (0.14.9):
+Novedades de esta versión (0.14.10):
+
+- Nombres de los móviles (lo pidió Jose): el programa escucha cuando un aparato se conecta a la red y apunta el nombre que dice al router (por ejemplo "HONOR-Magic8-Lite" o "Tab-S9-de-Alejandro"), el mismo que sale en la página del router. Ahora escucha en cualquier red (casa, oficina, cliente) y aunque Windows tenga la red marcada como "pública"; antes solo escuchaba en la red de casa y en redes privadas, y por eso apenas oía nombres. Solo se escucha: no se contesta nada ni se toca el router.
+- El nombre sale en la lista de aparatos en cuanto el móvil se vuelve a conectar al Wi-Fi (al llegar a casa, al apagar y encender el Wi-Fi o al reiniciarlo).
+
+De la 0.14.9:
 
 - El escaneo de red encuentra los aparatos del Wi-Fi que están "dormidos" (lo notó Jose: en casa y en la oficina faltaban móviles y portátiles). Los móviles con la pantalla apagada solo escuchan cada poco tiempo, y una sola pregunta no les llegaba. Ahora, como hacen los escáneres de red, primero se les llama a todos (ping y una pregunta a toda la red por mDNS y UPnP, que es lo que usan los móviles, Chromecast e impresoras), y luego se pregunta otras dos veces a los que aún no han contestado. El escaneo tarda unos segundos más.
 
