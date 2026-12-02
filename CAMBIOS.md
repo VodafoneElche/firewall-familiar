@@ -1,4 +1,8 @@
-Novedades de esta versión (0.14.10):
+Novedades de esta versión (0.14.11):
+
+- Los aparatos que han dicho su nombre al conectarse (como "OPPO-Find-X5") salen en verde, como conocidos (lo pidió Jose). En su ficha pone "Conocido: al conectarse dijo que se llama ...". Los que no dicen nada siguen en gris.
+
+De la 0.14.10:
 
 - Nombres de los móviles (lo pidió Jose): el programa escucha cuando un aparato se conecta a la red y apunta el nombre que dice al router (por ejemplo "HONOR-Magic8-Lite" o "Tab-S9-de-Alejandro"), el mismo que sale en la página del router. Ahora escucha en cualquier red (casa, oficina, cliente) y aunque Windows tenga la red marcada como "pública"; antes solo escuchaba en la red de casa y en redes privadas, y por eso apenas oía nombres. Solo se escucha: no se contesta nada ni se toca el router.
 - El nombre sale en la lista de aparatos en cuanto el móvil se vuelve a conectar al Wi-Fi (al llegar a casa, al apagar y encender el Wi-Fi o al reiniciarlo).
