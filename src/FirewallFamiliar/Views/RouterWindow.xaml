@@ -117,7 +117,11 @@
                                                     ToolTip="Abre en el navegador la página de configuración del aparato (si tiene)."/>
                                             <Button x:Name="BtnForget" Content="Olvidar" Padding="10,3" Margin="0,0,6,4" Click="OnForgetDevice"
                                                     ToolTip="Lo quita de la lista. Si vuelve a aparecer, saldrá como nuevo."/>
+                                            <Button x:Name="BtnPing" Content="📶 Hacer ping" Padding="10,3" Margin="0,0,6,4" Click="OnPingDevice"
+                                                    ToolTip="Le manda 4 pings ahora mismo y dice si contesta y cuánto tarda."/>
                                         </WrapPanel>
+                                        <TextBlock x:Name="PingResult" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"
+                                                   FontFamily="Consolas" Background="#F2F5F9" Padding="6,4"/>
                                         <Border Background="#EEF4FB" BorderBrush="#C9D9EC" BorderThickness="1" CornerRadius="4" Padding="8,6" Margin="0,8,0,0">
                                             <StackPanel>
                                                 <TextBlock Text="En pocas palabras" FontWeight="SemiBold"/>

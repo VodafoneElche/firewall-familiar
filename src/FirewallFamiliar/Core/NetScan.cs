@@ -100,7 +100,7 @@ public sealed class ScanDevice
     public DeviceState State =>
         !Answered ? DeviceState.NoResponde :
         DangerousPort ? DeviceState.Revisar :
-        Home || IsGateway || IsThisPc ? DeviceState.DeCasa :
+        Home || IsGateway || IsThisPc || DhcpName.Length > 0 ? DeviceState.DeCasa : // dijo su nombre al conectarse = conocido (lo pidió Jose)
         Group == DeviceGroup.Desconocidos ? DeviceState.Revisar : DeviceState.SinNombre;
 
     public string StateColor => State switch
@@ -113,7 +113,9 @@ public sealed class ScanDevice
 
     public string StateText => State switch
     {
-        DeviceState.DeCasa => Away ? "Contesta (red fuera de casa: no se guarda nada)." : "De casa: conocido y contesta.",
+        DeviceState.DeCasa => Away ? "Contesta (red fuera de casa: no se guarda nada)." :
+            !Home && !IsGateway && !IsThisPc && DhcpName.Length > 0 ? $"Conocido: al conectarse dijo que se llama \"{DhcpName}\". Contesta." :
+            "De casa: conocido y contesta.",
         DeviceState.SinNombre => "Contesta, pero aún no le has puesto nombre ni lo has marcado como de casa.",
         DeviceState.Revisar => DangerousPort ? "⚠ Tiene una puerta peligrosa abierta (mira abajo)." : "No se sabe qué es: conviene averiguarlo.",
         _ => "No ha contestado en este escaneo (apagado, fuera de casa o dormido)."
