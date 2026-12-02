@@ -27,7 +27,8 @@ public sealed class DhcpName
 /// a TODA la red (DHCP) donde dice su nombre ("Tab-S9-de-Alejandro", "HONOR-Magic8-Lite"...).
 /// Es el nombre que sale en la página del router. El servicio solo escucha esos mensajes (no
 /// contesta nada, el router sigue siendo quien reparte las direcciones) y apunta MAC → nombre en
-/// C:\ProgramData\FirewallFamiliar\nombres-dhcp.json. Solo en la red de casa.
+/// C:\ProgramData\FirewallFamiliar\nombres-dhcp.json. Escucha en cualquier red (casa, oficina, cliente):
+/// así el escaneo puede poner nombre a los móviles con MAC privada, que no lo dicen de otra forma.
 /// </summary>
 public static class DhcpNames
 {
@@ -75,8 +76,7 @@ public static class DhcpNames
         while (!stop.IsCancellationRequested)
         {
             var (_, key, localIp) = RouterCheck.CurrentLocal();
-            string? home = RouterCheck.HomeNetwork();
-            if (localIp.Length == 0 || key.Length == 0 || (home != null && !RouterCheck.SameNet(home, key)))
+            if (localIp.Length == 0 || key.Length == 0)
             {
                 stop.WaitHandle.WaitOne(TimeSpan.FromMinutes(1));
                 continue;
@@ -95,7 +95,7 @@ public static class DhcpNames
                 stop.WaitHandle.WaitOne(TimeSpan.FromMinutes(30));
                 continue;
             }
-            log($"Nombres de aparatos: escuchando en {localIp}:67 cuándo se conectan los aparatos de casa ({map.Count} nombres apuntados).");
+            log($"Nombres de aparatos: escuchando en {localIp}:67 cuándo se conectan los aparatos de la red ({map.Count} nombres apuntados).");
             using (udp)
             using (stop.Register(() => { try { udp.Close(); } catch { } }))
             {
@@ -181,7 +181,8 @@ public static class DhcpNames
     // ------------------------------------------------------------------ cortafuegos de Windows
     /// <summary>
     /// El cortafuegos de Windows no deja llegar esos mensajes a un servicio sin permiso. Se le da
-    /// permiso solo a Firewall Familiar, solo para el puerto 67 y solo en redes privadas (casa).
+    /// permiso solo a Firewall Familiar y solo para el puerto 67, en cualquier red (si Windows marcó la
+    /// red de casa como "pública", con solo redes privadas no se oía nada).
     /// </summary>
     private static void AllowInWindowsFirewall(Action<string> log)
     {
@@ -189,7 +190,7 @@ public static class DhcpNames
         if (exe.Length == 0) return;
         Netsh($"advfirewall firewall delete rule name=\"{RuleName}\"");
         int rc = Netsh($"advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow protocol=UDP localport=67 " +
-                       $"program=\"{exe}\" profile=private,domain");
+                       $"program=\"{exe}\" profile=any");
         if (rc != 0) log("Nombres de aparatos: el cortafuegos de Windows no ha dejado añadir el permiso (código " + rc + ").");
     }
 
