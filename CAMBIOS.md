@@ -1,4 +1,8 @@
-Novedades de esta versión (0.14.11):
+Novedades de esta versión (0.14.12):
+
+- Arreglado: el 2/12 volvió a salir "POSIBLE ATAQUE" en el PC de Alejandro cuando tu portátil revisó la red. El firewall miraba una copia vieja de la lista de MAC de Windows, y tu portátil aún no estaba en ella. Ahora la vuelve a leer y, si hace falta, pregunta la MAC a ese PC antes de avisar.
+
+De la 0.14.11:
 
 - Los aparatos que han dicho su nombre al conectarse (como "OPPO-Find-X5") salen en verde, como conocidos (lo pidió Jose). En su ficha pone "Conocido: al conectarse dijo que se llama ...". Los que no dicen nada siguen en gris.
 - Botón "📶 Hacer ping" en la ficha de cada aparato (lo pidió Jose): le manda 4 pings en ese momento y dice si contesta, cuánto tarda cada uno (ms), el TTL y la media.

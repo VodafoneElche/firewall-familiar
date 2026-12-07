@@ -54,8 +54,37 @@ public static class LocalPeers
                 _arpAt = DateTime.UtcNow;
             }
             _arp.TryGetValue(ip, out mac);
+            // La copia de la tabla puede ser de antes de que llegara ese PC (pasó el 2/12): se vuelve a leer
+            if ((mac == null || Family.Lookup(mac) == null) && DateTime.UtcNow - _arpAt > TimeSpan.FromSeconds(2))
+            {
+                _arp = ReadArp();
+                _arpAt = DateTime.UtcNow;
+                _arp.TryGetValue(ip, out mac);
+            }
+        }
+        // Si el otro PC solo ha llamado (y se le ha bloqueado), Windows aún no sabe su MAC:
+        // se le pregunta directamente (una consulta ARP, solo en la red local)
+        if (mac == null && IpInfo.Special(ip) != null && !IPAddress.IsLoopback(ip))
+        {
+            mac = AskMac(ip);
+            if (mac != null) lock (Lock) _arp[ip] = mac;
         }
         return mac != null && Family.Lookup(mac) is { } f ? f.Name : null;
+    }
+
+    [DllImport("iphlpapi.dll")]
+    private static extern int SendARP(uint destIp, uint srcIp, byte[] macAddr, ref int physAddrLen);
+
+    private static string? AskMac(IPAddress ip)
+    {
+        try
+        {
+            var mac = new byte[6];
+            int len = mac.Length;
+            if (SendARP(BitConverter.ToUInt32(ip.GetAddressBytes(), 0), 0, mac, ref len) != 0 || len != 6) return null;
+            return string.Join("-", mac.Select(x => x.ToString("X2")));
+        }
+        catch { return null; }
     }
 
     [StructLayout(LayoutKind.Sequential)]
