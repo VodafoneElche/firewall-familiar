@@ -1,4 +1,8 @@
-Novedades de esta versión (0.14.12):
+Novedades de esta versión (0.14.13):
+
+- Ya no salta "CAMBIO EN EL NAVEGADOR" por la extensión que el antivirus Trend Micro pone a la fuerza en Chrome y en Edge (su barra de protección web). Es de confianza y Trend la vuelve a poner cada vez que se actualiza. Cualquier otra extensión impuesta seguirá avisando.
+
+De la 0.14.12:
 
 - Arreglado: el 2/12 volvió a salir "POSIBLE ATAQUE" en el PC de Alejandro cuando tu portátil revisó la red. El firewall miraba una copia vieja de la lista de MAC de Windows, y tu portátil aún no estaba en ella. Ahora la vuelve a leer y, si hace falta, pregunta la MAC a ese PC antes de avisar.
 

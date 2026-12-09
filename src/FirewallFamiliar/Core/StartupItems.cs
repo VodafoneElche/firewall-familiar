@@ -658,14 +658,36 @@ public static class StartupItems
         }
     }
 
-    private static StartupItem Imposed(string browser, string what, string value, string user, string where,
-        string regHive, string key, string valueName) => new()
+    /// <summary>
+    /// Extensiones que instalan a la fuerza programas de confianza de casa. La del antivirus Trend Micro
+    /// (Worry-Free) pone su barra de protección web ("TrendAI Toolbar") en Chrome y en Edge de todos los PCs.
+    /// </summary>
+    private static readonly Dictionary<string, string> KnownForcedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        Remover = new RegValueRemover { Hive = regHive, Key = key, ValueName = valueName },
-        RegKey = RegEditPath(regHive, key),
-        Kind = "Navegador", Name = $"{browser}: {what}", User = user, Where = where, Command = value, IsSetting = true,
-        FixedRisk = "impuesto por una directiva: lo hacen algunos programas basura para cambiar el navegador sin que se pueda quitar"
+        ["iiipkionnkhdcficbbpionjlfmnjgnlg"] = "barra de protección web de Trend Micro",
+        ["dlmffppdphadfmicefckcdnpaokpdmbm"] = "barra de protección web de Trend Micro",
     };
+
+    private static StartupItem Imposed(string browser, string what, string value, string user, string where,
+        string regHive, string key, string valueName)
+    {
+        // Solo si viene de la tienda oficial: la misma extensión con otra dirección de descarga sí avisa.
+        string[] parts = value.Split(';', 2);
+        string id = parts[0].Trim();
+        string url = parts.Length > 1 ? parts[1].Trim() : "";
+        bool officialStore = url.Length == 0
+            || url.StartsWith("https://edge.microsoft.com/", StringComparison.OrdinalIgnoreCase)
+            || url.StartsWith("https://clients2.google.com/", StringComparison.OrdinalIgnoreCase);
+        bool known = what.StartsWith("extensión") && officialStore && KnownForcedExtensions.ContainsKey(id);
+        return new()
+        {
+            Remover = new RegValueRemover { Hive = regHive, Key = key, ValueName = valueName },
+            RegKey = RegEditPath(regHive, key),
+            Kind = "Navegador", Name = $"{browser}: {what}", // sin cambiar el nombre: forma parte del Id y saldría como elemento nuevo
+            User = user, Where = where, Command = value, IsSetting = true,
+            FixedRisk = known ? null : "impuesto por una directiva: lo hacen algunos programas basura para cambiar el navegador sin que se pueda quitar"
+        };
+    }
 
     private static string BrowserName(string progId)
     {
