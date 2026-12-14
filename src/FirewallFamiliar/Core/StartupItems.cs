@@ -59,6 +59,15 @@ public sealed class StartupItem
          Path.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase));
     public bool CanRemove => Remover != null && !IsWindows;
 
+    /// <summary>
+    /// Tareas de Windows que arrancan un script propio de Windows y son normales en todos los PCs
+    /// (Hotpatch: las actualizaciones que se aplican sin reiniciar).
+    /// </summary>
+    private bool IsKnownWindowsScript =>
+        IsMicrosoft && Kind == "Tarea programada" &&
+        Name.Equals("Microsoft\\Windows\\Hotpatch\\Monitoring", StringComparison.OrdinalIgnoreCase) &&
+        Path.EndsWith("\\system32\\hpatchmonTask.cmd", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Por qué hay que mirarlo, o null si parece normal.</summary>
     public string? Risk
     {
@@ -68,7 +77,7 @@ public sealed class StartupItem
             if (IsSetting) return null;
             if (FileMissing) return "el archivo ya no existe: es un resto de un programa desinstalado";
             if (Signature.Status == SignatureStatus.NoValida) return "la firma digital NO es válida";
-            if (IsScript) return "arranca un script o un comando (así se esconden muchos virus)";
+            if (IsScript && !IsKnownWindowsScript) return "arranca un script o un comando (así se esconden muchos virus)";
             if (Signature.Status == SignatureStatus.SinFirma && Suspicion.OddFolder(Path) is { } odd) return "no tiene firma y está en " + odd;
             if (Signature.Status == SignatureStatus.SinFirma) return "no tiene firma digital";
             return null;
@@ -80,7 +89,7 @@ public sealed class StartupItem
         FixedRisk != null ? 3 :
         IsSetting ? 0 :
         FileMissing ? 2 :
-        Signature.Status == SignatureStatus.NoValida || IsScript ||
+        Signature.Status == SignatureStatus.NoValida || (IsScript && !IsKnownWindowsScript) ||
         (Signature.Status == SignatureStatus.SinFirma && Suspicion.OddFolder(Path) != null) ? 3 :
         Signature.Status == SignatureStatus.SinFirma ? 1 : 0;
 

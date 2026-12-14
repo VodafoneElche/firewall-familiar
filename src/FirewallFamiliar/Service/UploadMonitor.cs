@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Threading.Tasks;
 using FirewallFamiliar.Core;
 using Microsoft.Diagnostics.Tracing;
@@ -36,6 +37,8 @@ internal sealed class UploadMonitor : IDisposable
     private readonly object _lock = new();
     private readonly Dictionary<int, Dictionary<string, long>> _current = new(); // PID → IP → bytes en los 5 min actuales
     private readonly Queue<Dictionary<string, Dictionary<string, long>>> _buckets = new(); // ruta → IP → bytes, por cada 5 min
+    private readonly Queue<long> _nicBuckets = new(); // lo que han sacado de verdad las tarjetas de red, por cada 5 min
+    private readonly Dictionary<string, long> _nicLast = new();
     private readonly Dictionary<string, DateTime> _lastNote = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<int, string> _pathOf;
     private readonly Action<string, string, string?, string?> _log; // texto, resultado, ruta, ip
@@ -51,6 +54,7 @@ internal sealed class UploadMonitor : IDisposable
     {
         try
         {
+            NicSentSinceLast(); // punto de partida
             try { TraceEventSession.GetActiveSession(SessionName)?.Stop(true); } catch { }
             _session = new TraceEventSession(SessionName) { StopOnDispose = true };
             _session.EnableProvider(KernelNetwork, TraceEventLevel.Informational, 0x30 /* IPv4 + IPv6 */);
@@ -101,6 +105,11 @@ internal sealed class UploadMonitor : IDisposable
         }
         _buckets.Enqueue(byPath);
         while (_buckets.Count > 12) _buckets.Dequeue();
+        _nicBuckets.Enqueue(NicSentSinceLast());
+        while (_nicBuckets.Count > 12) _nicBuckets.Dequeue();
+        // Lo que han sacado de verdad las tarjetas de red en la última hora. Un programa no puede subir más que eso:
+        // si los eventos de Windows dicen otra cosa, están contando datos que entran (ver vídeo, p. ej. Netflix).
+        long nicHour = _nicBuckets.Any(b => b < 0) ? long.MaxValue : _nicBuckets.Sum();
 
         // Total de la última hora por programa
         var hour = new Dictionary<string, Dictionary<string, long>>(StringComparer.OrdinalIgnoreCase);
@@ -125,6 +134,15 @@ internal sealed class UploadMonitor : IDisposable
             string where = string.Join(", ", top.Select(kv => $"{kv.Key} ({Mb(kv.Value)})"));
             string ip = top[0].Key;
 
+            if (nicHour != long.MaxValue && total > nicHour + nicHour / 10 + SuspiciousAlertBytes)
+            {
+                if (Due("dudosa|" + path, TimeSpan.FromHours(6)))
+                    _log($"Subida dudosa: Windows dice que {name} ha enviado {Mb(total)} en la última hora (destinos: {where}), " +
+                         $"pero la tarjeta de red solo ha sacado {Mb(nicHour)} en total. Eran datos que entraban (ver vídeo, descargas): no se avisa.",
+                        "Subida", path.Contains('\\') ? path : null, ip);
+                continue;
+            }
+
             if ((suspicious && total >= SuspiciousAlertBytes) || (!sync && !windows && total >= AlertBytes))
             {
                 if (Due("alerta|" + path, TimeSpan.FromHours(6)))
@@ -136,6 +154,29 @@ internal sealed class UploadMonitor : IDisposable
                 _log($"Subida grande: {name} ha enviado {Mb(total)} a Internet en la última hora. Destinos: {where}.",
                     "Subida", path.Contains('\\') ? path : null, ip);
         }
+    }
+
+    /// <summary>
+    /// Bytes que han salido por todas las tarjetas de red desde la última llamada. -1 si no se puede saber.
+    /// Si una tarjeta se ha reiniciado (contador más bajo), cuenta lo que lleva desde entonces.
+    /// </summary>
+    private long NicSentSinceLast()
+    {
+        try
+        {
+            long sum = 0;
+            bool unknown = false; // una tarjeta nueva (VPN que se conecta...): ese tramo no se puede medir
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                long now = nic.GetIPStatistics().BytesSent;
+                if (_nicLast.TryGetValue(nic.Id, out var last)) sum += now >= last ? now - last : now;
+                else unknown = true;
+                _nicLast[nic.Id] = now;
+            }
+            return unknown ? -1 : sum;
+        }
+        catch { return -1; }
     }
 
     private static bool IsSuspicious(string path)

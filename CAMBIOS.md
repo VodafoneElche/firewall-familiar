@@ -1,4 +1,11 @@
-Novedades de esta versión (0.14.13):
+Novedades de esta versión (0.14.14):
+
+- Arreglado: "SUBIDA GRANDE" de Chrome al ver Netflix. Desde la última actualización de Windows, el firewall contaba como subida el vídeo que se estaba viendo. Ahora lo compara con lo que de verdad ha salido por la tarjeta de red: si no cuadra, solo lo anota como "subida dudosa" y no avisa.
+- Las tarjetas Wi-Fi de los sobremesas de Daniel y Alejandro ya se reconocen como PCs de casa (ya no salen como "aparato nuevo").
+- "Proceso oculto": ya no se avisa de programas con firma válida (WhatsApp, Zoom, ProtonVPN, Discord...). Siguen en la lista; solo se avisa de los que no tienen firma.
+- La tarea de Windows "Hotpatch\Monitoring" (actualizaciones sin reiniciar, de Microsoft) ya no sale como "Revisar".
+
+De la 0.14.13:
 
 - Ya no salta "CAMBIO EN EL NAVEGADOR" por la extensión que el antivirus Trend Micro pone a la fuerza en Chrome y en Edge (su barra de protección web). Es de confianza y Trend la vuelve a poner cada vez que se actualiza. Cualquier otra extensión impuesta seguirá avisando.
 

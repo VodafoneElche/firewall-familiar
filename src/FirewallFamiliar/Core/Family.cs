@@ -15,7 +15,9 @@ public static class Family
     {
         ["10-FF-E0-A7-EE-E4"] = ("Sobremesa de Daniel", "sobremesa"),
         ["F4-26-79-2D-86-C9"] = ("Portátil de Jose (Wi-Fi)", "portatil"),
+        ["C8-58-B3-F8-A0-52"] = ("Sobremesa de Daniel (Wi-Fi)", "sobremesa"),
         ["34-5A-60-33-36-75"] = ("PC de Alejandro", "sobremesa"),
+        ["C8-A3-E8-5C-00-21"] = ("PC de Alejandro (Wi-Fi)", "sobremesa"),
         ["C8-3D-D4-95-24-F9"] = ("Portátil de Elena", "portatil"),
     };
 

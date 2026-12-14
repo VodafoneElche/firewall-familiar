@@ -319,7 +319,9 @@ public partial class MainWindow : Window
             if (isNew && _firstRefreshDone && p.Kind == ProcessKind.Oculto) _hiddenToAnnounce.Add(p.Pid);
             // Se espera a saber su firma: si resulta ser de Microsoft o Intel, no se avisa
             if (_hiddenToAnnounce.Contains(p.Pid) && row.Signature.Status != SignatureStatus.Pendiente &&
-                _hiddenToAnnounce.Remove(p.Pid) && row.Kind == ProcessKind.Oculto && FirstHiddenNotice(p.Path))
+                _hiddenToAnnounce.Remove(p.Pid) && row.Kind == ProcessKind.Oculto &&
+                row.Signature.Status != SignatureStatus.Valida && // los firmados (WhatsApp, Zoom, VPN...) se ven en la lista, sin aviso
+                FirstHiddenNotice(p.Path))
                 Log(new ConsoleEvent { Text = $"⚠ Nuevo proceso oculto: {p.Name} (PID {p.Pid})  {p.Path}", AppPath = p.Path, Pid = p.Pid, Outcome = "Oculto" });
 
             if (row.UsesNetwork && _announcedNetwork.Add(p.Pid) && _firstRefreshDone)
