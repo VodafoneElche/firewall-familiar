@@ -69,7 +69,7 @@ public static class LocalPeers
             mac = AskMac(ip);
             if (mac != null) lock (Lock) _arp[ip] = mac;
         }
-        return mac != null && Family.Lookup(mac) is { } f ? f.Name : null;
+        return mac != null && Family.Lookup(mac) is { } f && Family.IsPc(f.Kind) ? f.Name : null;
     }
 
     [DllImport("iphlpapi.dll")]

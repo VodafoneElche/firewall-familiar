@@ -1,4 +1,8 @@
-Novedades de esta versión (0.14.14):
+Novedades de esta versión (0.14.15):
+
+- La tele LG se reconoce siempre como de casa, tanto por Wi-Fi (30-B1-B5-50-9D-34) como por cable (B4-B2-91-C9-61-E2). Ya no sale como "aparato nuevo".
+
+De la 0.14.14:
 
 - Arreglado: "SUBIDA GRANDE" de Chrome al ver Netflix. Desde la última actualización de Windows, el firewall contaba como subida el vídeo que se estaba viendo. Ahora lo compara con lo que de verdad ha salido por la tarjeta de red: si no cuadra, solo lo anota como "subida dudosa" y no avisa.
 - Las tarjetas Wi-Fi de los sobremesas de Daniel y Alejandro ya se reconocen como PCs de casa (ya no salen como "aparato nuevo").
